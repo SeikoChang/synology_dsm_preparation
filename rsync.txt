@@ -1,0 +1,8 @@
+sudo -i
+rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volumeUSB2/usbshare2-2/Backup/ /volume1/Backup/ && rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volumeUSB2/usbshare2-2/TODO/ /volume1/TODO/
+
+nohup rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume2/homes /volumeUSB1/usbshare/ > /tmp/rsync.log 2>&1 &
+
+
+./pkg_cli.py MailStation -y
+scp -rO ./* piggy:~/
