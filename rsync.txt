@@ -1,5 +1,7 @@
 sudo -i
-rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volumeUSB2/usbshare2-2/Backup/ /volume1/Backup/ && rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volumeUSB2/usbshare2-2/TODO/ /volume1/TODO/
+rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume1/Backup/Backup/homes/ /volume1/homes/ && rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume1/Backup/Backup/docker/ /volume1/docker/
+rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume1/Backup/Backup/homes/ /volume1/homes/ && rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume1/Backup/Backup/docker/ /volume1/docker/
+
 
 nohup rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 --progress /volume2/homes /volumeUSB1/usbshare/ > /tmp/rsync.log 2>&1 &
 

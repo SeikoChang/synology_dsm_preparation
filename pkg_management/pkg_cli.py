@@ -25,10 +25,20 @@ def main():
         "-d",
         "--download-only",
         action="store_true",
-        help="Download .spk files & dependencies to ./spk_cache without installing",
+        help="Download .spk files & dependencies to ./spk_cache",
     )
     parser.add_argument(
         "-u", "--uninstall", action="store_true", help="Switch to UNINSTALL mode"
+    )
+    parser.add_argument(
+        "--stop",
+        action="store_true",
+        help="Switch to STOP service mode for installed packages",
+    )
+    parser.add_argument(
+        "--start",
+        action="store_true",
+        help="Switch to START service mode for installed packages",
     )
     parser.add_argument(
         "-e",
@@ -51,6 +61,7 @@ def main():
     args = parser.parse_args()
 
     installed = core.get_installed_pkgs()
+    local_mode = args.uninstall or args.stop or args.start
 
     if args.snapshot:
         snap_path = (
@@ -141,15 +152,15 @@ def main():
         return
 
     display = []
-    source_pool = installed if args.uninstall else catalog
+    source_pool = installed if local_mode else catalog
     for low_id, item in source_pool.items():
-        if not args.uninstall and not args.download_only and low_id in installed:
+        if not local_mode and not args.download_only and low_id in installed:
             continue
         cat = catalog.get(low_id, item)
         exact_id = cat.get("id", item["id"])
         dname = cat.get("dname", exact_id)
         tags = cat.get("tags", "-")
-        src = cat.get("source", "Local" if args.uninstall else "DSM")
+        src = cat.get("source", "Local" if local_mode else "DSM")
         ver = item.get("version", "N/A")
         searchable = f"{exact_id} {dname} {tags} {cat.get('desc', '')}".lower()
 
@@ -161,7 +172,7 @@ def main():
             continue
         display.append(
             {
-                "source": src[:18],
+                "source": src[:20],
                 "id": exact_id,
                 "version": ver,
                 "tags": tags,
@@ -171,12 +182,12 @@ def main():
 
     display.sort(key=lambda x: (x["source"], x["id"].lower()))
     print(
-        f"\n{'SOURCE':<18} | {'PACKAGE ID':<26} | {'VERSION':<15} | {'CATEGORY / TAGS':<25} | {'DISPLAY NAME'}"
+        f"\n{'SOURCE':<20} | {'PACKAGE ID':<26} | {'VERSION':<15} | {'CATEGORY / TAGS':<25} | {'DISPLAY NAME'}"
     )
     print("-" * 115)
     for p in display:
         print(
-            f"{p['source']:<18} | {p['id']:<26} | {p['version']:<15} | {p['tags']:<25} | {p['dname']}"
+            f"{p['source']:<20} | {p['id']:<26} | {p['version']:<15} | {p['tags']:<25} | {p['dname']}"
         )
     print("-" * 115)
     print(f"Total matched: {len(display)}")
@@ -188,7 +199,18 @@ def main():
         total = len(targets)
         for idx, t in enumerate(targets, 1):
             print(f"\n[{idx}/{total}] Processing '{t}'...")
-            if args.uninstall:
+            if args.stop or args.start:
+                act = "stop" if args.stop else "start"
+                st, rsn = core.control_pkg(
+                    t, act, catalog, installed, force_protected=(not is_all)
+                )
+                if st == "OK":
+                    ok_list.append(t)
+                elif st == "SKIP":
+                    skip_list.append(f"{t} ({rsn})")
+                else:
+                    fail_list.append(f"{t} ({rsn})")
+            elif args.uninstall:
                 st, rsn = core.uninstall_pkg(
                     t, catalog, installed, force_protected=(not is_all)
                 )
@@ -218,9 +240,17 @@ def main():
 
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         mode_str = (
-            "UNINSTALL"
-            if args.uninstall
-            else ("DOWNLOAD-ONLY" if args.download_only else "INSTALL")
+            "STOP"
+            if args.stop
+            else (
+                "START"
+                if args.start
+                else (
+                    "UNINSTALL"
+                    if args.uninstall
+                    else ("DOWNLOAD-ONLY" if args.download_only else "INSTALL")
+                )
+            )
         )
         report = [
             "=" * 90,
@@ -238,7 +268,6 @@ def main():
         report.extend(["=" * 90, ""])
         print("\n" + "\n".join(report))
         core.write_log(report)
-        print(f"[LOG] Detailed command outputs & summary saved to {core.LOG_FILE}")
 
     if args.install_all or args.download_only:
         run_batch([p["id"] for p in display], is_all=True)

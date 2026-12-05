@@ -265,3 +265,23 @@ def uninstall_pkg(target_id, catalog, installed, force_protected=False):
         "Ensure no other installed packages still depend on this package before uninstalling.",
     )
     return "FAIL", human_err
+
+
+def control_pkg(target_id, action, catalog, installed, force_protected=False):
+    """Start or stop an installed package service ('start' or 'stop')."""
+    low = target_id.lower()
+    info = installed.get(low) or catalog.get(low)
+    exact_id = info["id"] if info else target_id
+    if low not in installed:
+        return "SKIP", "Not installed"
+    if action == "stop" and low in CORE_PROTECTED and not force_protected:
+        return "SKIP", "Protected core/runtime package"
+
+    label = f"{'Starting' if action == 'start' else 'Stopping'} '{exact_id}'"
+    code, out = run_cmd_with_spinner(["synopkg", action, exact_id], label)
+    if code == 0:
+        return "OK", ""
+    human_err = extract_human_error(out)
+    guide = f"Check DSM Web UI -> Main Menu -> '{info.get('dname', exact_id)}' or inspect {LOG_FILE}."
+    print_action_guide(exact_id, f"{action.capitalize()} Service", human_err, guide)
+    return "FAIL", human_err
