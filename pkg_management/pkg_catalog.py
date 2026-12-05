@@ -22,25 +22,55 @@ def get_installed_pkgs():
     return installed
 
 
-def parse_dep_string(raw):
+def parse_dep_string(raw, available_catalog=None, installed_pkgs=None):
     if not raw:
         return []
     deps = []
-    items = (
-        re.split(r"[:,\s]+", raw)
+    # In Synology INFO, space/comma separates AND groups; ':' separates OR alternatives (e.g. Node.js_v22:Node.js_v20)
+    groups = (
+        re.split(r"[,\s]+", raw)
         if isinstance(raw, str)
         else (raw if isinstance(raw, list) else list(raw.keys()))
     )
-    for item in items:
-        if isinstance(item, dict):
-            item = item.get("package") or item.get("name") or item.get("id") or ""
-        clean = re.split(r"[><=()]", str(item))[0].strip()
-        if clean and clean not in deps:
-            deps.append(clean)
+    for group in groups:
+        if isinstance(group, dict):
+            group = group.get("package") or group.get("name") or group.get("id") or ""
+        alternatives = [
+            re.split(r"[><=()]", alt)[0].strip()
+            for alt in str(group).split(":")
+            if alt.strip()
+        ]
+        if not alternatives:
+            continue
+
+        chosen = alternatives[0]
+        if installed_pkgs and available_catalog:
+            # 1. Pick if any alternative is already installed
+            inst_match = next(
+                (a for a in alternatives if a.lower() in installed_pkgs), None
+            )
+            if inst_match:
+                chosen = inst_match
+            else:
+                # 2. Otherwise pick the first alternative that actually exists in this NAS catalog
+                cat_match = next(
+                    (
+                        a
+                        for a in alternatives
+                        if a.lower() in available_catalog
+                        and available_catalog[a.lower()].get("link")
+                    ),
+                    None,
+                )
+                if cat_match:
+                    chosen = cat_match
+
+        if chosen and chosen not in deps:
+            deps.append(chosen)
     return deps
 
 
-def extract_deps_from_spk(spk_path):
+def extract_deps_from_spk(spk_path, catalog=None, installed=None):
     deps = []
     content = ""
     try:
@@ -62,7 +92,7 @@ def extract_deps_from_spk(spk_path):
     for line in content.splitlines():
         if line.startswith(("install_dep_packages=", "deppkgs=", "dep_packages=")):
             val = line.split("=", 1)[1].strip().strip('"').strip("'")
-            for d in parse_dep_string(val):
+            for d in parse_dep_string(val, catalog, installed):
                 if d not in deps:
                     deps.append(d)
     return deps

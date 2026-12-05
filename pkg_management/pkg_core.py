@@ -140,7 +140,7 @@ def install_with_deps(
         )
         return False, f"Download failed: {dl_err}"
 
-    spk_deps = cat.extract_deps_from_spk(spk_path)
+    spk_deps = spk_deps = cat.extract_deps_from_spk(spk_path, catalog, installed)
     all_deps = list(dict.fromkeys(info.get("deps", []) + spk_deps))
 
     for dep in [d for d in all_deps if download_only or d.lower() not in installed]:
