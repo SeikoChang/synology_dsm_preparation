@@ -8,3 +8,6 @@ nohup rsync -avhs --no-perms --no-owner --no-group --no-links --modify-window=2 
 
 ./pkg_cli.py MailStation -y
 scp -rO ./* piggy:~/
+
+
+sed -i 's/volume2/volume1/g' ./

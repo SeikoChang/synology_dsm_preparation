@@ -58,10 +58,74 @@ def main():
         default="",
         help="Restore NAS packages to match the given snapshot JSON",
     )
+    parser.add_argument(
+        "--clean-cache",
+        action="store_true",
+        help="Show cache usage & remove uninstalled files >= --min-mb",
+    )
+    parser.add_argument(
+        "--min-mb",
+        type=float,
+        default=50.0,
+        help="Size threshold in MB for --clean-cache (default: 50)",
+    )
+
     args = parser.parse_args()
 
     installed = core.get_installed_pkgs()
     local_mode = args.uninstall or args.stop or args.start
+
+    if args.clean_cache:
+        import pkg_downloader as dl
+
+        total_bytes, candidates = dl.clean_cache(installed, min_mb=args.min_mb)
+        print(f"Cache dir   : {os.path.abspath(dl.CACHE_DIR)}")
+        print(f"Total usage : {dl.format_size(total_bytes)}")
+        print(f"Threshold   : >= {args.min_mb:g} MB (uninstalled only)")
+
+        if not candidates:
+            print("[OK] Nothing to clean.")
+            return
+
+        reclaim = sum(c["size"] for c in candidates)
+        print(f"\n{'SIZE':>10} | {'TYPE':<5} | {'PACKAGE ID':<26} | {'FILE'}")
+        print("-" * 95)
+        for c in candidates:
+            ftype = "PART" if c["is_part"] else "SPK"
+            print(
+                f"{dl.format_size(c['size']):>10} | {ftype:<5} | {c['pkg_id']:<26} | {c['name']}"
+            )
+        print("-" * 95)
+        print(f"Reclaimable : {dl.format_size(reclaim)} ({len(candidates)} file(s))")
+
+        if not args.install_all and input(
+            "\nDelete these files? [y/N]: "
+        ).strip().lower() not in ("y", "yes"):
+            print("Cancelled.")
+            return
+
+        removed, failed = [], []
+        for c in candidates:
+            try:
+                os.remove(c["path"])
+                removed.append(c["name"])
+            except Exception as e:
+                failed.append(f"{c['name']} ({e})")
+
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        report = [
+            "=" * 90,
+            f"CACHE CLEAN REPORT ({ts}) | Reclaimed: {dl.format_size(reclaim)}",
+            f"  Removed: {len(removed)} | Failed: {len(failed)}",
+        ]
+        if removed:
+            report.append(f"  [DEL]  {', '.join(removed)}")
+        if failed:
+            report.append(f"  [FAIL] {', '.join(failed)}")
+        report.extend(["=" * 90, ""])
+        print("\n" + "\n".join(report))
+        core.write_log(report)
+        return
 
     if args.snapshot:
         snap_path = (

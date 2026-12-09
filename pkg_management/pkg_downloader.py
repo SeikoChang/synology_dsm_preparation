@@ -140,3 +140,46 @@ def download_spk(pkg_info, cache_dir=CACHE_DIR, max_retries=3):
         return final_path, ""
 
     return None, f"Failed after {max_retries} attempts -> {last_err}"
+
+
+def _parse_pkg_id_from_cache_name(filename):
+    base = filename[:-5] if filename.endswith(".part") else filename
+    if base.endswith(".spk"):
+        base = base[:-4]
+    return base.split("-", 1)[0].strip()
+
+
+def clean_cache(installed_pkgs, min_mb=50.0, cache_dir=CACHE_DIR):
+    """Inspect cache usage and find uninstalled files >= min_mb."""
+    if not os.path.exists(cache_dir):
+        return 0, []
+
+    total_bytes = 0
+    candidates = []
+    min_bytes = int(min_mb * 1024 * 1024)
+
+    for name in sorted(os.listdir(cache_dir)):
+        path = os.path.join(cache_dir, name)
+        if not os.path.isfile(path):
+            continue
+        if not name.endswith((".spk", ".spk.part")):
+            continue
+
+        size = os.path.getsize(path)
+        total_bytes += size
+        pkg_id = _parse_pkg_id_from_cache_name(name)
+        is_installed = pkg_id.lower() in installed_pkgs
+
+        if (not is_installed) and size >= min_bytes:
+            candidates.append(
+                {
+                    "name": name,
+                    "path": path,
+                    "size": size,
+                    "pkg_id": pkg_id,
+                    "is_part": name.endswith(".part"),
+                }
+            )
+
+    candidates.sort(key=lambda x: x["size"], reverse=True)
+    return total_bytes, candidates
